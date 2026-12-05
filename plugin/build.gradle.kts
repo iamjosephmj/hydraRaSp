@@ -21,8 +21,8 @@ java {
 
 dependencies {
     // Vendored baking logic + closed key derivation (the released 4.8.0 jars).
-    implementation(files("libs/deviceintelligence-gradle-4.9.9.jar"))
-    implementation(files("libs/deviceintelligence-baker-4.9.9.jar"))
+    implementation(files("libs/deviceintelligence-gradle-4.10.0.jar"))
+    implementation(files("libs/deviceintelligence-baker-4.10.0.jar"))
 
     // The bundled DeviceIntelligence plugin uses apksig at runtime to re-sign
     // the instrumented APK; it was `implementation` there, so we put it on
@@ -33,6 +33,8 @@ dependencies {
     compileOnly("com.android.tools.build:gradle-api:8.13.2")
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("com.android.tools.build:gradle-api:8.13.2")
     testImplementation(gradleTestKit())
 }
 
@@ -51,8 +53,16 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 // entries into our own jar makes the published plugin self-contained.
 tasks.jar {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from(zipTree("libs/deviceintelligence-gradle-4.9.9.jar")) { exclude("META-INF/**") }
-    from(zipTree("libs/deviceintelligence-baker-4.9.9.jar")) { exclude("META-INF/**") }
+    from(zipTree("libs/deviceintelligence-gradle-4.10.0.jar")) { exclude("META-INF/**") }
+    from(zipTree("libs/deviceintelligence-baker-4.10.0.jar")) { exclude("META-INF/**") }
+}
+
+
+// The hydra plugin references AGP Variant APIs via compileOnly — the testkit
+// probe build needs the compile classpath on the plugin classpath or
+// HydraPlugin fails to load (NoClassDefFoundError: ApplicationVariant).
+tasks.withType<org.gradle.plugin.devel.tasks.PluginUnderTestMetadata>().configureEach {
+    pluginClasspath.from(configurations.getByName("compileClasspath"))
 }
 
 tasks.test { useJUnitPlatform() }
