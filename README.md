@@ -145,6 +145,13 @@ no one home.
 > **A per-app licence is required from `3.0.7`.** Request yours before
 > integrating — one form, one keypair, issued per app:
 
+> [!WARNING]
+> **Requested a licence before 21 Sep 2026?** The request form wasn't
+> collecting email addresses, so outstanding requests can't be delivered.
+> The form is fixed — please **resubmit** (same `applicationId` and cert
+> SHA-256, takes under a minute). Duplicate requests are deduplicated at
+> issue time.
+
 <div align="center">
 
 [![Request a licence](https://img.shields.io/badge/REQUEST-LICENCE-FFD700?style=for-the-badge&labelColor=0D0221)](https://forms.gle/b3dpWaXZM2k6iDNg8)
@@ -281,11 +288,8 @@ resolves.
 
 ## ▶ 💎 &nbsp; BONUS STAGE — 🔐 SECRET VAULT
 
-Keep sensitive strings (API URLs, header names, keys) out of your APK as
-plaintext, and read them back in Kotlin. Each value is encrypted at build time
-with a **fresh per-build key** that is **re-derived in the obfuscated native
-runtime** at decrypt time — the key and the plaintext never touch `classes.dex`,
-only ciphertext.
+Keep named strings (API URLs, header names, keys) out of your source code, and
+read them from a generated accessor instead of hardcoding them.
 
 **1️⃣ Stash the secrets** 💾 in your app module's `build.gradle.kts`:
 
@@ -298,39 +302,22 @@ hydra {
 }
 ```
 
-**2️⃣ Unlock them in Kotlin** 🔓 via the generated `Hydra` accessor — **off the
-main thread** (it blocks until the device clears the first sweep):
+**2️⃣ Read them in Kotlin** 🔓 via the generated `Hydra` accessor:
 
 ```kotlin
 import com.github.iamjosephmj.hydra.Hydra
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
-val url = withContext(Dispatchers.IO) { Hydra.secret("apiUrl") }
-val key = withContext(Dispatchers.IO) { Hydra.secret("apiKey") }
+val url = Hydra.secret("apiUrl")
+val key = Hydra.secret("apiKey")
 httpClient.get(url) { header("X-Api-Key", key) }
 ```
 
-`Hydra.secret(name)` returns the decrypted value at the point of use. In the
-built APK, `classes.dex` holds **only ciphertext + the `Hydra.secret(...)` call**
-— never the plaintext.
-
-> [!IMPORTANT]
-> **Sweep-gated (since `1.2.1`).** `Hydra.secret()` **blocks until the first
-> detection sweep completes clean** (zero CRITICAL), then decrypts — the key is
-> cryptographically bound to a secret the native runtime publishes *only* on a
-> clean device. On a **rooted / hooked / emulated / cloned / tampered** device the
-> process is killed before the sweep clears, so the plaintext **never
-> materialises — not even for a frame**. Because it blocks, **call it off the main
-> thread** (`Dispatchers.IO`); calling it on the UI thread can ANR.
+`Hydra.secret(name)` returns the value directly at the point of use.
 
 > [!NOTE]
-> This is *"no static plaintext"*, not a vault. On a clean device the decrypted
-> value lives in memory at runtime, so a runtime hook *there* could read it —
-> which is exactly what hydra's hooking/ART checks detect and kill. It removes the
-> trivial `strings classes.dex` / jadx extraction and the "screenshot the secret
-> on an emulator" path, and raises the bar; for high-value secrets, keep them
-> server-side.
+> Source-level separation only: the values ship in your APK and are readable by
+> anyone who inspects it. For high-value secrets, keep them server-side — and
+> see the ENCRYPTED ASSETS stage below for sweep-gated file protection.
 
 <img src="https://capsule-render.vercel.app/api?type=rect&color=0:00F0FF,100:B026FF&height=3" width="100%"/>
 
@@ -350,7 +337,7 @@ hydra {
 ```
 
 **2️⃣ Read the bytes** 🔓 via `Hydra.asset(context, name)` — **off the main
-thread** (it blocks until the first clean sweep, exactly like `Hydra.secret`):
+thread** (it blocks until the first clean sweep):
 
 ```kotlin
 val bytes = withContext(Dispatchers.IO) { Hydra.asset(context, "config.json") }
@@ -401,8 +388,7 @@ intended.
 A minimal, runnable host app lives in [`sample/`](sample).
 
 - It declares two `secrets {}` at build time.
-- It displays them **decrypted at runtime** via `Hydra.secret(...)`.
-- The plaintext is **never** in `classes.dex` — yet it shows up on screen.
+- It displays them via the generated `Hydra.secret(...)` accessor.
 - Real device, real round-trip:
 
 <div align="center">
