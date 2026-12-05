@@ -5,7 +5,7 @@
 # surface — those bind by name from native code and must not be renamed/stripped.
 #
 # The one consumer-side class R8 doesn't know about is the plugin-generated
-# secrets accessor, so keep it intact (its encrypted map + StrDec.g call site).
+# secrets accessor, so keep it intact (its plaintext map + asset facade).
 -keep class com.github.iamjosephmj.hydra.Hydra { *; }
 
 # Poseidon's runtime ships adapters for OkHttp / Volley / Cronet, but the sample

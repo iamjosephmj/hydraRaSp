@@ -11,7 +11,7 @@ import java.io.File
 class HydraPluginTest {
 
     @Test
-    fun `generated Hydra accessor uses ONLY the sweep-gated decryptor`(@TempDir dir: File) {
+    fun `generated Hydra accessor ships plaintext and keeps the asset facade`(@TempDir dir: File) {
         val project = ProjectBuilder.builder().build()
         val task = project.tasks.register("genSecrets", GenerateHydraSecretsTask::class.java).get()
         task.secrets.put("apiKey", "sk_live_sample_abc123")
@@ -19,11 +19,15 @@ class HydraPluginTest {
         task.generate()
 
         val gen = File(dir, "out/com/github/iamjosephmj/hydra/Hydra.java").readText()
-        // Sweep-gated by construction: the only decryptor the generator emits is
-        // StrDec.g (blocks until a clean sweep). The ungated StrDec.d must never
-        // appear, or a consumer secret could leak before the kill (the 1.2.1 fix).
-        assertTrue(gen.contains("StrDec.g("), "generated secret accessor must use the gated StrDec.g")
-        assertFalse(gen.contains("StrDec.d("), "generated secret accessor must NOT use the ungated StrDec.d")
+        // Plaintext by design (2026-12-05): the sweep-gated StrDec.g decode was
+        // removed — it blocked consumer apps on cold start (11.6 s ANR on
+        // HyperOS). No decryptor, no per-build seed: the secret value ships as
+        // a plain constant and secret() returns it directly.
+        assertTrue(gen.contains("sk_live_sample_abc123"),
+            "generated secret must ship as a plaintext constant")
+        assertFalse(gen.contains("StrDec.g("), "no sweep-gated decryptor may remain")
+        assertFalse(gen.contains("StrDec.d("), "no ungated decryptor may remain")
+        assertFalse(gen.contains("SEED"), "no per-build seed may remain")
         // The asset accessor is a thin facade over the RASP runtime decryptor —
         // all crypto lives in AssetDec (gated on K.g), never inline in hydra.
         assertTrue(gen.contains("byte[] asset(Context ctx, String name)"),
