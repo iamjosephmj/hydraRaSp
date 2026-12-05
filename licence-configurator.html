@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>hydra — runtime application self-protection</title>
+<style>
+  :root {
+    --bg: #0d0221; --bg2: #160a2e; --panel: rgba(22,10,46,.6); --panel2: rgba(13,2,33,.7);
+    --magenta: #ff0080; --cyan: #00f0ff; --purple: #b026ff; --gold: #ffd700;
+    --green: #39ff14;
+    --text: #e8e8f0; --dim: #9a9ab2; --faint: #6a6a84;
+    --border-c: rgba(0,240,255,.3); --border-m: rgba(255,0,128,.35);
+    --mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background:
+      radial-gradient(1200px 500px at 50% -100px, rgba(176,38,255,.12), transparent),
+      linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
+    color: var(--text); font-family: var(--mono);
+    min-height: 100vh; font-size: 14px;
+  }
+  .wrap { max-width: 940px; margin: 0 auto; padding: 56px 24px 90px; }
+  .badge-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 34px; }
+  .chip {
+    border: 1px solid rgba(0,240,255,.35); color: var(--cyan);
+    font-size: 10px; letter-spacing: 3px; padding: 6px 14px;
+    border-radius: 3px; text-transform: uppercase;
+  }
+  .chip.gold { border-color: rgba(255,215,0,.5); color: var(--gold); }
+  h1 {
+    color: var(--magenta); text-align: center; font-size: 58px;
+    letter-spacing: 16px; text-shadow: 0 0 28px rgba(255,0,128,.55);
+    margin-bottom: 10px;
+  }
+  .sub {
+    text-align: center; color: var(--cyan); font-size: 14px;
+    letter-spacing: 7px; margin-bottom: 10px;
+  }
+  .tagline {
+    text-align: center; color: var(--dim); font-size: 12px;
+    letter-spacing: 2px; margin-bottom: 40px; line-height: 2;
+  }
+  .rule {
+    height: 2px; border: 0; margin: 46px 0;
+    background: linear-gradient(90deg, transparent, var(--cyan) 30%, var(--magenta) 70%, transparent);
+  }
+  section { margin-bottom: 60px; }
+  .sec-head { margin-bottom: 26px; }
+  .sec-head .kick {
+    color: var(--magenta); font-size: 11px; letter-spacing: 4px;
+    text-transform: uppercase; margin-bottom: 8px;
+  }
+  .sec-head h2 {
+    color: var(--text); font-size: 24px; letter-spacing: 1px;
+    font-weight: normal;
+  }
+  .sec-head p { color: var(--dim); font-size: 13px; line-height: 1.9; margin-top: 12px; max-width: 720px; }
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+    gap: 16px;
+  }
+  .card {
+    border: 1px solid var(--border-c); border-radius: 8px;
+    background: var(--panel); padding: 22px;
+    display: flex; flex-direction: column; gap: 10px;
+    transition: border-color .25s, transform .25s;
+  }
+  .card:hover { border-color: var(--cyan); transform: translateY(-2px); }
+  .card .icon { font-size: 24px; }
+  .card .name {
+    color: var(--cyan); font-size: 12px; letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+  .card p { color: var(--dim); font-size: 12px; line-height: 1.8; }
+  .card p b { color: var(--text); font-weight: normal; }
+  .steps {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 16px; counter-reset: step;
+  }
+  .stepcard {
+    border: 1px solid rgba(176,38,255,.3); border-radius: 8px;
+    background: var(--panel); padding: 22px;
+  }
+  .stepcard .num {
+    color: var(--purple); font-size: 26px; margin-bottom: 12px;
+    font-weight: bold;
+  }
+  .stepcard .name { color: var(--text); font-size: 13px; margin-bottom: 8px; letter-spacing: 1px; }
+  .stepcard p { color: var(--dim); font-size: 12px; line-height: 1.8; }
+  .panel {
+    border: 1px solid var(--border-m); border-radius: 8px;
+    background: rgba(22,10,46,.75); padding: 28px;
+    box-shadow: 0 0 40px rgba(255,0,128,.1);
+  }
+  .panel h2 {
+    color: var(--gold); font-size: 14px; letter-spacing: 4px;
+    text-transform: uppercase; margin-bottom: 24px;
+  }
+  .panel h2::before { content: '▶ '; }
+  label {
+    display: block; color: var(--dim); font-size: 11px;
+    letter-spacing: 2px; margin: 16px 0 6px; text-transform: uppercase;
+  }
+  input[type=text], input[type=email], select {
+    width: 100%; background: #0a0118; color: var(--text);
+    border: 1px solid rgba(0,240,255,.4); border-radius: 4px;
+    padding: 12px 14px; font-family: var(--mono); font-size: 14px;
+    outline: none; transition: border-color .2s;
+  }
+  input[type=text]:focus, input[type=email]:focus, select:focus {
+    border-color: var(--magenta); box-shadow: 0 0 12px rgba(255,0,128,.25);
+  }
+  input.ok { border-color: var(--green); }
+  input.err { border-color: var(--magenta); }
+  .hint { font-size: 11px; color: var(--faint); margin-top: 5px; letter-spacing: 1px; }
+  .hint.ok { color: var(--green); }
+  .hint.err { color: var(--magenta); }
+  .row { display: flex; gap: 16px; }
+  .row > div { flex: 1; }
+  .file-label {
+    display: block; border: 1px dashed rgba(0,240,255,.4); border-radius: 4px;
+    padding: 14px; text-align: center; color: var(--dim); font-size: 12px;
+    cursor: pointer; letter-spacing: 1px; margin-top: 6px;
+    transition: border-color .2s, color .2s;
+  }
+  .file-label:hover { border-color: var(--cyan); color: var(--cyan); }
+  .btn {
+    display: block; width: 100%; margin-top: 30px;
+    background: linear-gradient(90deg, var(--magenta), var(--purple));
+    color: #fff; border: 0; border-radius: 6px;
+    padding: 17px; font-family: var(--mono); font-size: 15px;
+    letter-spacing: 4px; text-transform: uppercase; cursor: pointer;
+    transition: filter .2s, box-shadow .2s;
+  }
+  .btn:hover:not(:disabled) { filter: brightness(1.25); box-shadow: 0 0 26px rgba(255,0,128,.5); }
+  .btn:disabled { opacity: .35; cursor: not-allowed; }
+  .flow { margin-top: 26px; }
+  .flow h3 {
+    color: var(--purple); font-size: 11px; letter-spacing: 3px;
+    margin: 20px 0 8px; text-transform: uppercase;
+  }
+  pre {
+    background: #08010f; border: 1px solid rgba(176,38,255,.3); border-radius: 4px;
+    padding: 14px; font-size: 12px; overflow-x: auto; color: var(--cyan);
+    white-space: pre-wrap; word-break: break-all;
+  }
+  .notice {
+    border-left: 3px solid var(--gold); padding: 12px 18px;
+    background: rgba(255,215,0,.05); color: var(--dim);
+    font-size: 12px; line-height: 1.9; margin-top: 24px;
+  }
+  .notice b { color: var(--gold); }
+  .notice.green { border-left-color: var(--green); background: rgba(57,255,20,.04); }
+  .notice.green b { color: var(--green); }
+  details {
+    border: 1px solid rgba(0,240,255,.2); border-radius: 6px;
+    background: var(--panel2); margin-bottom: 10px;
+  }
+  summary {
+    cursor: pointer; padding: 14px 18px; color: var(--text);
+    font-size: 13px; letter-spacing: 1px; list-style: none;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  summary::after { content: '+'; color: var(--cyan); font-size: 16px; }
+  details[open] summary::after { content: '−'; }
+  details .body {
+    padding: 4px 18px 18px; color: var(--dim);
+    font-size: 12px; line-height: 1.9;
+  }
+  details .body a { color: var(--cyan); }
+  .foot {
+    text-align: center; margin-top: 60px; color: var(--faint);
+    font-size: 11px; letter-spacing: 3px; line-height: 2.4;
+  }
+  .foot a { color: var(--cyan); text-decoration: none; }
+  .foot a:hover { text-decoration: underline; }
+  @media (max-width: 640px) {
+    h1 { font-size: 38px; letter-spacing: 8px; }
+    .row { flex-direction: column; gap: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="badge-row">
+    <span class="chip">MAVEN CENTRAL</span>
+    <span class="chip">API 28+</span>
+    <span class="chip gold">NO INTERNET PERMISSION</span>
+    <span class="chip">ZERO TRACKING</span>
+    <span class="chip">100% ON-DEVICE</span>
+  </div>
+
+  <h1>H Y D R A</h1>
+  <div class="sub">RUNTIME APPLICATION SELF-PROTECTION</div>
+  <div class="tagline">ONE GRADLE PLUGIN · YOUR APK COMES OUT SELF-DEFENDING · NOTHING LEAVES THE DEVICE</div>
+
+  <hr class="rule">
+
+  <section>
+    <div class="sec-head">
+      <div class="kick">The threat surface</div>
+      <h2>What hydra protects against</h2>
+      <p>hydra injects a hardened, OLLVM-obfuscated native core into your APK at
+      build time. Protection starts at process creation and runs entirely
+      on-device — every check and every kill decision happens in native code,
+      with no SDK calls and no servers.</p>
+    </div>
+    <div class="grid">
+      <div class="card"><div class="icon">🛡️</div><div class="name">Root</div>
+        <p><b>Su binaries, Magisk, KernelSU, root daemons.</b> Detected through mounts, processes, sockets and system state in obfuscated native code — before your app's first frame renders.</p></div>
+      <div class="card"><div class="icon">🪝</div><div class="name">Hooking</div>
+        <p><b>Frida, Xposed, LSPosed, Substrate.</b> Inline patches, GOT rewrites and ART hook trampolines are flagged and the process is terminated — hooking frameworks are detected even when they try to hide.</p></div>
+      <div class="card"><div class="icon">👥</div><div class="name">Clone / Virtual</div>
+        <p><b>Virtual-space runtimes and app cloners.</b> Apps that duplicate your app to steal sessions, bypass device binding or run parallel instances are detected and terminated.</p></div>
+      <div class="card"><div class="icon">👾</div><div class="name">Emulator</div>
+        <p><b>Emulator and virtualized runways.</b> Detection that survives common spoofing attempts, enforced natively — no SDK calls, no network.</p></div>
+      <div class="card"><div class="icon">🔏</div><div class="name">Integrity</div>
+        <p><b>Build-time fingerprint, runtime self-verification.</b> Every APK entry is hashed at build; the runtime re-verifies itself on device. Any modified entry, re-signed repack or swapped native library is lethal.</p></div>
+      <div class="card"><div class="icon">🧬</div><div class="name">Hardening</div>
+        <p><b>The protector protects itself.</b> The core is OLLVM-obfuscated, string-encrypted and sweep-gated — the cost of every attack that targets the protection layer goes up first.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="kick">The mechanism</div>
+      <h2>How it works</h2>
+    </div>
+    <div class="steps">
+      <div class="stepcard"><div class="num">01</div><div class="name">Build-time injection</div>
+        <p>One plugin line. hydra bakes an OLLVM-obfuscated native core, a per-build integrity baseline and a randomized bootstrap straight into your APK.</p></div>
+      <div class="stepcard"><div class="num">02</div><div class="name">Startup sweep</div>
+        <p>At process creation the native core sweeps the device — root, hooks, clones, emulators, integrity — entirely in native code, before your app's first frame.</p></div>
+      <div class="stepcard"><div class="num">03</div><div class="name">Licence binding</div>
+        <p>Your licence binds the runtime to your application id and signing certificate. A re-signed repack of your APK is terminated on that evidence alone.</p></div>
+      <div class="stepcard"><div class="num">04</div><div class="name">Sweep-gated assets</div>
+        <p>Bundled assets and secrets decrypt only after the first detection sweep completes clean — on a tampered device they never materialize, not even for a frame.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="kick">Zero tracking · GDPR-ready</div>
+      <h2>Nothing leaves the device</h2>
+      <p>hydra is 100% on-device. It collects nothing, transmits nothing, and
+      phones no one home — and it declares <b>no INTERNET permission</b>, so the
+      runtime is physically unable to transmit. Don't trust it — verify it:
+      every claim links to a command you can run yourself.</p>
+    </div>
+    <div class="grid">
+      <div class="card"><div class="icon">🚫</div><div class="name">No network calls</div>
+        <p>No telemetry, no analytics, no crash-reporting SDK, no phone-home. The runtime cannot open a connection — see TRANSPARENCY.md for the one-command proof.</p></div>
+      <div class="card"><div class="icon">📵</div><div class="name">No identifiers</div>
+        <p>No advertising ID, no device fingerprint sent anywhere, no user IDs, no cookies, no session beacons.</p></div>
+      <div class="card"><div class="icon">🏠</div><div class="name">Everything local</div>
+        <p>Every check and the kill decision is computed on the device and never leaves it — with networking fully off, the protection is unaffected.</p></div>
+      <div class="card"><div class="icon">🇪🇺</div><div class="name">GDPR-ready</div>
+        <p>hydra processes no personal data off-device and shares nothing with anyone — it adds zero data-collection to your app.</p></div>
+    </div>
+  </section>
+
+  <hr class="rule">
+
+  <section>
+    <div class="sec-head">
+      <div class="kick">Stage 1</div>
+      <h2>Secure your build — licence request</h2>
+      <p>A per-app licence binds the runtime to <b>your application</b>: your
+      package, your signing certificate, your expiry. Fill in the details below —
+      the request form opens <b>pre-filled with everything you entered</b>. After
+      the request is reviewed, your licence assets are delivered to your contact
+      email, and your next build is protected.</p>
+    </div>
+    <div class="panel">
+      <h2>Application details</h2>
+
+      <label>Organization name</label>
+      <input type="text" id="org" placeholder="Your company / studio name">
+
+      <label>Application package (applicationId)</label>
+      <input type="text" id="pkg" placeholder="com.yourcompany.yourapp" autocomplete="off">
+      <div class="hint" id="pkg-hint">android package format: com.example.app</div>
+
+      <label>Signing certificate SHA-256</label>
+      <input type="text" id="cert" placeholder="paste 64-hex from keytool / Android Studio, or leave blank to compute from a cert file" autocomplete="off">
+      <div class="hint">from <b>keytool -list -v -keystore your-release-key.jks</b> → "SHA256:" line (colons optional)</div>
+      <label style="margin-top:16px">…or upload the certificate (.pem / .der / .crt) — hashed locally, never uploaded</label>
+      <div class="file-label" id="file-drop">drop a certificate file here, or click to browse</div>
+      <input type="file" id="certfile" accept=".pem,.der,.crt,.cert" style="display:none">
+      <div class="hint" id="cert-hint"></div>
+
+      <div class="row">
+        <div>
+          <label>Target audience size</label>
+          <select id="audience">
+            <option value="">— select —</option>
+            <option>Indie (&lt; 10k users)</option>
+            <option>Startup (10k – 100k users)</option>
+            <option>Growth (100k – 1M users)</option>
+            <option>Enterprise (1M+ users)</option>
+            <option>Other / internal</option>
+          </select>
+        </div>
+        <div>
+          <label>License duration</label>
+          <select id="duration">
+            <option value="">— select —</option>
+            <option>1 month</option>
+            <option>3 months</option>
+            <option>6 months</option>
+            <option>1 year</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn" id="open" disabled>▶ &nbsp;OPEN THE LICENCE REQUEST</button>
+
+    <div class="notice">
+      <b>Why the certificate?</b> The licence binds the runtime to <b>your</b> signing
+      certificate — a repackaged copy of your APK signed with a different key is
+      terminated on that evidence alone. Your certificate SHA-256 is public
+      information (it ships in every APK) and is used here only to bind your
+      licence — it never unlocks anything by itself.
+    </div>
+    <div class="notice green">
+      📩 <b>Delivery.</b> After your request is reviewed, the issued
+      <b>licence.bin</b> and <b>wb.bin</b> are delivered to your contact email —
+      drop them into <b>src/main/assets/io.ssemaj.deviceintelligence/</b> and your
+      next build is protected.
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="kick">Runtime enforcement</div>
+      <h2>What happens after integration</h2>
+    </div>
+    <div class="flow">
+      <h3>Your integration (after the licence is issued)</h3>
+      <pre>app/
+└── src/main/assets/io.ssemaj.deviceintelligence/
+    ├── licence.bin    ← issued per your request
+    └── wb.bin         ← per-build whitebox tables</pre>
+      <h3>Runtime enforcement (automatic, since 3.0.8)</h3>
+      <pre>first clean sweep → licence validated:
+  ✓ package binding    (sha256(applicationId))
+  ✓ signing-cert bind  (sha256(cert) == licence cert)
+  ✓ expiry             (not_after)
+→ protection unlocks · mismatch = lethal</pre>
+      <div class="notice">
+        <b>Why the certificate?</b> The licence binds the runtime to <b>your</b> signing
+        certificate — a repackaged copy of your APK signed with a different key is
+        terminated on that evidence alone. Your certificate SHA-256 is public
+        information (it ships in every APK) and is used here only to bind your
+        licence — it never unlocks anything by itself.
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="kick">FAQ</div>
+      <h2>Common questions</h2>
+    </div>
+    <details>
+      <summary>What happens on a rooted or hooked device?</summary>
+      <div class="body">The process is terminated at startup with an organic-looking
+      native crash. That includes rooted devices, hooking frameworks (Frida, Xposed,
+      LSPosed), emulators and app-cloning / virtual-space runtimes. On a genuine
+      device nothing is flagged and the app runs normally. Expect a protected APK to
+      crash on a rooted, emulated, or virtualized test device — that's the RASP
+      working as intended.</div>
+    </details>
+    <details>
+      <summary>Does hydra need INTERNET permission?</summary>
+      <div class="body">No. The runtime declares <b>no INTERNET permission</b> — it is
+      physically unable to open a connection. Every check and the kill decision run
+      on-device; with networking fully off, the protection is unaffected. See
+      TRANSPARENCY.md for the one-command proof.</div>
+    </details>
+    <details>
+      <summary>Why does the merged manifest carry QUERY_ALL_PACKAGES?</summary>
+      <div class="body">The vendored runtime declares it to enumerate installed
+      packages for tamper detection — the app-cloning / virtual-space check and
+      known root / attestation-spoofer manager apps. The result feeds the local kill
+      decision and is never transmitted, stored or shared. If you publish on Google
+      Play, you must declare the use under an allowed case (anti-fraud / security);
+      you can also strip the permission and ship a fixed &lt;queries&gt; list, at the
+      cost of reduced cloning / root-manager coverage.</div>
+    </details>
+    <details>
+      <summary>What exactly does the runtime read on my device?</summary>
+      <div class="body">Its own APK entries and signature, the licence blob, the
+      package name, and system state used for root / hook / clone / emulator /
+      integrity detection. The complete list — with one-command proofs — is in
+      TRANSPARENCY.md in this repository.</div>
+    </details>
+    <details>
+      <summary>Is my licence tied to my app and my signing key?</summary>
+      <div class="body">Yes. LIC2 binds the licence to your applicationId; LIC3 also
+      binds your signing certificate's SHA-256. A build signed with a different key
+      fails the licence gate, and a re-signed repack of your APK is terminated on
+      that evidence. Your certificate SHA-256 is public information and is used only
+      for this binding.</div>
+    </details>
+    <details>
+      <summary>Can I ship the protection without a licence?</summary>
+      <div class="body">The runtime gate is fail-open: an app without a licence runs
+      normally and is never killed for a missing licence — the protection layers
+      (root / hook / clone / emulator / integrity sweeps) still arm, but the
+      licence-bound identity checks stay unlocked. For production, request a licence
+      in Stage 1.</div>
+    </details>
+  </section>
+
+  <hr class="rule">
+
+  <div class="foot">
+    HYDRA · RUNTIME APPLICATION SELF-PROTECTION<br>
+    ONE GRADLE PLUGIN · ZERO TRACKING · 100% ON-DEVICE<br><br>
+    <a href="https://github.com/iamjosephmj/hydraRaSp">GITHUB</a> ·
+    <a href="https://github.com/iamjosephmj/hydraRaSp/blob/main/TRANSPARENCY.md">TRANSPARENCY.MD</a> ·
+    <a href="https://central.sonatype.com/artifact/tech.thessemaj/hydra">MAVEN CENTRAL</a>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // The published licence request form.
+  var FORM = 'https://docs.google.com/forms/d/e/1FAIpQLScv3MJDgJ0mFyL4wq6ifBFD6F3Aut7aLFRGyPimuxVzqmQsjA/viewform';
+  var ENTRY = {
+    org:      'entry.810156242',
+    pkg:      'entry.582948753',
+    certSha:  'entry.1204791646',
+    audience: 'entry.1508997172',
+    duration: 'entry.300288495'
+  };
+
+  var el = function (id) { return document.getElementById(id); };
+  var pkg = el('pkg'), cert = el('cert'), certfile = el('certfile');
+
+  function pkgOk(v) { return /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/i.test(v); }
+  function shaOk(v) {
+    var c = v.replace(/:/g, '').toLowerCase();
+    return /^[0-9a-f]{64}$/.test(c);
+  }
+  function refresh() {
+    var ready =
+      pkgOk(pkg.value.trim()) &&
+      (cert.value.trim() === '' || shaOk(cert.value.replace(/:/g, '').trim())) &&
+      el('audience').value !== '' &&
+      el('duration').value !== '';
+    el('open').disabled = !ready;
+  }
+
+  pkg.addEventListener('input', function () {
+    var h = el('pkg-hint');
+    if (pkg.value.trim() === '') { h.textContent = 'android package format: com.example.app'; h.className = 'hint'; }
+    else if (pkgOk(pkg.value.trim())) { h.textContent = '✓ package format ok'; h.className = 'hint ok'; }
+    else { h.textContent = '✗ not a valid android package name'; h.className = 'hint err'; }
+    refresh();
+  });
+
+  cert.addEventListener('input', function () {
+    var v = cert.value.replace(/:/g, '').trim();
+    var h = el('cert-hint');
+    if (v === '') { h.textContent = ''; }
+    else if (/^[0-9a-f]{64}$/i.test(v)) { h.textContent = '✓ certificate digest ok'; h.className = 'hint ok'; }
+    else { h.textContent = '✗ expected 64 hex characters'; h.className = 'hint err'; }
+    refresh();
+  });
+
+
+
+  // Hash an uploaded certificate locally with WebCrypto — the file never
+  // leaves the browser. DER and PEM (base64 armoured) both supported.
+  certfile.addEventListener('change', function () {
+    var f = certfile.files[0];
+    if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function () {
+      var bytes = new Uint8Array(fr.result);
+      var raw = bytes;
+      // PEM: strip the armour and base64-decode the body first.
+      if (bytes[0] === 0x2d) {  // '-' → PEM armour
+        var text = new TextDecoder().decode(bytes)
+          .replace(/-----(BEGIN|END)[^-]*-----/g, '')
+          .replace(/[^A-Za-z0-9+/=]/g, '');
+        var b64 = atob(text);
+        raw = new Uint8Array(b64.length);
+        for (var i = 0; i < b64.length; i++) raw[i] = b64.charCodeAt(i);
+      }
+      crypto.subtle.digest('SHA-256', raw).then(function (digest) {
+        var hex = Array.from(new Uint8Array(digest))
+          .map(function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        cert.value = hex;
+        el('cert-hint').textContent = '✓ hashed locally: ' + hex.slice(0, 16) + '…';
+        el('cert-hint').className = 'hint ok';
+        refresh();
+      });
+    };
+    fr.readAsArrayBuffer(f);
+  });
+
+  el('audience').addEventListener('change', refresh);
+  el('duration').addEventListener('change', refresh);
+
+  el('open').addEventListener('click', function () {
+    var params = new URLSearchParams();
+    params.set(ENTRY.org, el('org').value.trim());
+    params.set(ENTRY.pkg, pkg.value.trim());
+    var sha = cert.value.replace(/:/g, '').trim().toUpperCase();
+    params.set(ENTRY.certSha, sha);
+    params.set(ENTRY.audience, el('audience').value);
+    params.set(ENTRY.duration, el('duration').value);
+    window.open(FORM + '?' + params.toString(), '_blank');
+  });
+
+  refresh();
+})();
+</script>
+</body>
+</html>
