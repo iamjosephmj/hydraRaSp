@@ -41,6 +41,32 @@ jobs:
             -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
+      - name: Mint release licence bound to this build's signing cert
+        run: |
+          CERT_SHA=$(keytool -list -v -keystore ~/.android/debug.keystore \
+            -storepass android -alias androiddebugkey 2>/dev/null \
+            | grep 'SHA256:' | head -1 | sed 's/.*SHA256: //' | tr -d ' :' | tr 'A-F' 'a-f')
+          echo "CI signing cert SHA-256: $CERT_SHA"
+          mkdir -p sample/src/main/assets/io.ssemaj.deviceintelligence
+          rm -f sample/src/main/assets/io.ssemaj.deviceintelligence/wb.bin
+          python3 -c "
+          import hashlib, os, struct, sys
+          cert = bytes.fromhex(sys.argv[1])
+          pkg = b'com.example.hydrasample'
+          blob = bytearray(176)
+          blob[0:4] = b'LIC3'
+          blob[4] = 3
+          blob[5] = 1
+          blob[6] = 1
+          blob[8:40] = os.urandom(32)
+          blob[40:72] = hashlib.sha256(pkg).digest()
+          struct.pack_into('>Q', blob, 72, 0)
+          blob[80:112] = cert
+          out = 'sample/src/main/assets/io.ssemaj.deviceintelligence/licence.bin'
+          open(out, 'wb').write(bytes(blob))
+          print('minted licence.bin:', len(blob), 'bytes')
+          " "$CERT_SHA"
+
       - name: Build release APK
         run: |
           chmod +x ./gradlew
